@@ -1,14 +1,12 @@
 """
 AI analysis of transcribed text using Ollama: topic extraction, summarization, and categorization.
 """
-import asyncio
 import json
 import logging
 import re
 from typing import Optional
 
 import aiohttp
-import requests
 
 from config import config
 
@@ -16,20 +14,56 @@ logger = logging.getLogger(__name__)
 
 
 class NoteAnalyzer:
-    """Analyzes transcribed text to extract topic, summary, and category via Ollama."""
+    """Analyzes transcribed text to extract topic, summary, and category via NLP service or Ollama."""
 
     def __init__(self):
         self.ollama_url = f"{config.OLLAMA_BASE_URL}/api/chat"
+        self._session: Optional[aiohttp.ClientSession] = None
+
+    def _get_session(self) -> aiohttp.ClientSession:
+        if self._session is None or self._session.closed:
+            self._session = aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=60)
+            )
+        return self._session
+
+    async def close(self) -> None:
+        if self._session and not self._session.closed:
+            await self._session.close()
+            self._session = None
 
     async def analyze(
         self, text: str, categories: list[dict], telegram_id: Optional[int] = None
     ) -> dict:
-        """Analyze text using Ollama, with fallback extraction."""
+        """Analyze text using configured backend (nlp | ollama), with fallback."""
         try:
+            if config.ANALYZER_BACKEND == "nlp":
+                return await self._analyze_with_nlp_service(text, categories)
             return await self._analyze_with_ollama(text, categories)
         except Exception:
-            logger.exception("Ollama analysis failed, using fallback")
+            logger.exception("Analysis failed (%s), using fallback", config.ANALYZER_BACKEND)
             return self._fallback_analysis(text, categories)
+
+    async def _analyze_with_nlp_service(self, text: str, categories: list[dict]) -> dict:
+        """Send text to the local FastAPI NLP service (multilingual-e5-base + rut5)."""
+        cat_names = [c.get("name", "") for c in categories if c.get("name")]
+        url = f"{config.NLP_SERVICE_URL.rstrip('/')}/analyze"
+        session = self._get_session()
+        async with session.post(
+            url,
+            json={"text": text, "categories": cat_names},
+            timeout=aiohttp.ClientTimeout(total=60),
+        ) as resp:
+            if resp.status != 200:
+                raise RuntimeError(f"NLP service returned {resp.status}")
+            data = await resp.json()
+            return {
+                "topic": data.get("topic") or _extract_topic(text),
+                "summary": data.get("summary") or _extract_summary(text),
+                "category": data.get("category") or "Без категории",
+                "category_score": data.get("category_score"),
+                "top_categories": data.get("top_categories") or [],
+            }
 
     async def _analyze_with_ollama(self, text: str, categories: list[dict]) -> dict:
         """Send text to Ollama for AI-powered analysis."""
@@ -57,31 +91,31 @@ class NoteAnalyzer:
             },
         }
 
-        async with aiohttp.ClientSession() as session:
-            async with session.post(
-                self.ollama_url, json=payload, timeout=60
-            ) as resp:
-                if resp.status != 200:
-                    raise RuntimeError(f"Ollama returned {resp.status}")
+        session = self._get_session()
+        async with session.post(
+            self.ollama_url, json=payload, timeout=60
+        ) as resp:
+            if resp.status != 200:
+                raise RuntimeError(f"Ollama returned {resp.status}")
 
-                result = await resp.json()
-                content = result["message"]["content"].strip()
+            result = await resp.json()
+            content = result["message"]["content"].strip()
 
-                analyzed = self._parse_json_response(content)
+            analyzed = self._parse_json_response(content)
 
-                # Fix category
-                if not cat_names:
-                    analyzed["category"] = "заметка без темы"
-                else:
-                    analyzed["category"] = self._match_category(
-                        analyzed.get("category", ""), cat_names
-                    )
+            # Fix category
+            if not cat_names:
+                analyzed["category"] = "Без категории"
+            else:
+                analyzed["category"] = self._match_category(
+                    analyzed.get("category", ""), cat_names
+                )
 
-                # Retry summary if it's just the start of the original text
-                if self._is_summary_copy(analyzed.get("summary", ""), text):
-                    analyzed["summary"] = await self._retry_summary(text, session)
+            # Retry summary if it's just the start of the original text
+            if self._is_summary_copy(analyzed.get("summary", ""), text):
+                analyzed["summary"] = await self._retry_summary(text, session)
 
-                return analyzed
+            return analyzed
 
     def _build_prompt(self, text: str, cat_names: list[str]) -> str:
         """Build the LLM prompt based on available categories."""
@@ -184,7 +218,7 @@ class NoteAnalyzer:
         cat_names = [c.get("name", "") for c in categories if c.get("name")]
         return {
             "topic": _extract_topic(text),
-            "category": cat_names[0] if cat_names else "заметка без темы",
+            "category": cat_names[0] if cat_names else "Без категории",
             "summary": _extract_summary(text),
         }
 

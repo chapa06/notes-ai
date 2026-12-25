@@ -10,9 +10,15 @@ export interface User {
 export interface Category {
   id: string;
   name: string;
+  isSystem?: boolean;
   _count: {
     notes: number;
   };
+}
+
+export interface CategoryCandidate {
+  name: string;
+  score: number;
 }
 
 export interface Note {
@@ -27,6 +33,8 @@ export interface Note {
     id: string;
     name: string;
   } | null;
+  categoryScore?: number | null;
+  topCategories?: CategoryCandidate[];
 }
 
 export interface Toast {

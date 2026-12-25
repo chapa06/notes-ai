@@ -1,6 +1,7 @@
 import { Router, Response } from "express";
 import mongoose from "mongoose";
 import { authenticateToken } from "../middleware/auth";
+import { OBJECT_ID_REGEX } from "../config";
 import { AuthenticatedRequest } from "../types";
 import { Category } from "../models/Category";
 import { Note } from "../models/Note";
@@ -16,6 +17,7 @@ router.get("/api/categories", authenticateToken, async (req: AuthenticatedReques
       {
         $match: {
           $or: [{ userId }, { userId: null }],
+          name: { $ne: "Без категории" },
         },
       },
       {
@@ -51,6 +53,7 @@ router.get("/api/categories", authenticateToken, async (req: AuthenticatedReques
         $project: {
           id: "$_id",
           name: 1,
+          isSystem: { $eq: ["$userId", null] },
           _count: { notes: "$noteCount" },
         },
       },
@@ -65,20 +68,26 @@ router.get("/api/categories", authenticateToken, async (req: AuthenticatedReques
 // Create Category
 router.post("/api/categories", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   const { name } = req.body;
-  if (!name || !name.trim()) {
+  const trimmedName = typeof name === "string" ? name.trim() : "";
+  if (!trimmedName) {
     res.status(400).json({ error: "Category name is required" });
+    return;
+  }
+  if (trimmedName.toLowerCase() === "без категории") {
+    res.status(400).json({ error: "Reserved category name" });
     return;
   }
 
   try {
     const cat = await Category.findOneAndUpdate(
-      { userId: new mongoose.Types.ObjectId(req.user!.id), name: name.trim() },
-      { $set: { name: name.trim(), userId: new mongoose.Types.ObjectId(req.user!.id) } },
+      { userId: new mongoose.Types.ObjectId(req.user!.id), name: trimmedName },
+      { $set: { name: trimmedName, userId: new mongoose.Types.ObjectId(req.user!.id) } },
       { upsert: true, new: true }
     );
     res.status(201).json({
       id: cat._id,
       name: cat.name,
+      isSystem: false,
       _count: { notes: 0 },
     });
   } catch (err) {
@@ -90,23 +99,34 @@ router.post("/api/categories", authenticateToken, async (req: AuthenticatedReque
 // Delete Category
 router.delete("/api/categories/:id", authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
+  if (!OBJECT_ID_REGEX.test(id)) {
+    res.status(400).json({ error: "Invalid category ID" });
+    return;
+  }
+
   try {
+    const userId = new mongoose.Types.ObjectId(req.user!.id);
     const cat = await Category.findOneAndDelete({
       _id: id,
-      userId: new mongoose.Types.ObjectId(req.user!.id),
+      userId,
     });
     if (!cat) {
       res.status(404).json({ error: "Category not found" });
       return;
     }
-    const deletedNotes = await Note.deleteMany({
-      categoryId: id,
-      userId: new mongoose.Types.ObjectId(req.user!.id),
-    });
+    const updatedNotes = await Note.updateMany(
+      {
+        categoryId: id,
+        userId,
+      },
+      {
+        $set: { categoryId: null, updatedAt: new Date() },
+      }
+    );
     res.json({
       message: "Category deleted",
       id: cat._id,
-      deletedNotes: deletedNotes.deletedCount,
+      detachedNotes: updatedNotes.modifiedCount,
     });
   } catch (err) {
     console.error(err);
@@ -125,9 +145,15 @@ router.get("/api/public/categories", async (req, res: Response) => {
         res.json([]);
         return;
       }
-      categories = await Category.find({ userId: user._id }).sort({ name: 1 });
+      categories = await Category.find({
+        $or: [{ userId: user._id }, { userId: null }],
+        name: { $ne: "Без категории" },
+      }).sort({ name: 1 });
     } else {
-      categories = await Category.find({ userId: null }).sort({ name: 1 });
+      categories = await Category.find({
+        userId: null,
+        name: { $ne: "Без категории" },
+      }).sort({ name: 1 });
     }
     res.json(categories.map((c) => ({ id: c._id, name: c.name })));
   } catch (err) {

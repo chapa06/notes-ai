@@ -1,5 +1,5 @@
 import { cn } from "../lib/utils";
-import { Sparkles, LogOut, Inbox, Archive, Hash, Plus, Trash2 } from "lucide-react";
+import { Sparkles, LogOut, Inbox, Archive, Hash, Plus, Trash2, Folder } from "lucide-react";
 import type { User, Category } from "../types";
 
 interface SidebarProps {
@@ -9,6 +9,7 @@ interface SidebarProps {
   showArchived: boolean;
   isSidebarOpen: boolean;
   onSelectAll: () => void;
+  onSelectUncategorized: () => void;
   onSelectArchived: () => void;
   onSelectCategory: (id: string) => void;
   onCreateCategory: () => void;
@@ -19,7 +20,7 @@ interface SidebarProps {
 
 export function Sidebar({
   user, categories, selectedCategoryId, showArchived, isSidebarOpen,
-  onSelectAll, onSelectArchived, onSelectCategory, onCreateCategory,
+  onSelectAll, onSelectUncategorized, onSelectArchived, onSelectCategory, onCreateCategory,
   onDeleteCategory, onLogout, onClose,
 }: SidebarProps) {
   return (
@@ -77,6 +78,18 @@ export function Sidebar({
               <span className="font-medium">Все заметки</span>
             </button>
             <button
+              onClick={onSelectUncategorized}
+              className={cn(
+                "w-full flex items-center space-x-3 px-3 py-2.5 text-sm rounded-xl transition-all",
+                selectedCategoryId === "none" && !showArchived
+                  ? "bg-primary text-white shadow-sm shadow-primary/20"
+                  : "text-text-secondary hover:bg-surface hover:text-text"
+              )}
+            >
+              <Folder size={18} />
+              <span className="font-medium">Без категории</span>
+            </button>
+            <button
               onClick={onSelectArchived}
               className={cn(
                 "w-full flex items-center space-x-3 px-3 py-2.5 text-sm rounded-xl transition-all",
@@ -126,18 +139,20 @@ export function Sidebar({
                   )}>
                     {cat._count.notes}
                   </span>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); onDeleteCategory(cat.id, cat.name); }}
-                    className={cn(
-                      "p-1 rounded-lg opacity-0 group-hover:opacity-100 transition-all",
-                      selectedCategoryId === cat.id
-                        ? "hover:bg-white/20 text-white/70 hover:text-white"
-                        : "hover:bg-danger-light text-text-muted hover:text-danger"
-                    )}
-                    title={`Удалить ${cat.name}`}
-                  >
-                    <Trash2 size={12} />
-                  </button>
+                  {!cat.isSystem && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); onDeleteCategory(cat.id, cat.name); }}
+                      className={cn(
+                        "p-1 rounded-lg opacity-0 group-hover:opacity-100 transition-all",
+                        selectedCategoryId === cat.id
+                          ? "hover:bg-white/20 text-white/70 hover:text-white"
+                          : "hover:bg-danger-light text-text-muted hover:text-danger"
+                      )}
+                      title={`Удалить ${cat.name}`}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  )}
                 </div>
               </button>
             ))}

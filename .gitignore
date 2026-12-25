@@ -1,20 +1,28 @@
+# Node.js / build
 node_modules/
 build/
 dist/
 coverage/
-.DS_Store
-*.log
+
+# Python / ML
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+telegram-bot/models/
+
+# Environment & secrets
 .env*
 !.env.example
-downloads
+!telegram-bot/.env.example
+
+# Temporary & runtime data
+.DS_Store
+*.log
+downloads/
 transcriptions/
 telegram-bot/downloads/
 telegram-bot/transcriptions/
-scripts/
-_pycache__/
-transcriptions/
-__pycache__/  
-*.pyc 
-docker-compose.yml
-%temp%
-docker
+telegram-bot/test_audio.wav
+%temp%/
+docker/

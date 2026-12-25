@@ -1,0 +1,59 @@
+[
+  {
+    "name": "rubert-tiny2 (базовый вариант)",
+    "model_id": "cointegrated/rubert-tiny2",
+    "threshold": 0.75,
+    "with_threshold": {
+      "accuracy": 0.0,
+      "macro_precision": 0.0,
+      "macro_recall": 0.0,
+      "macro_f1": 0.0,
+      "top3_accuracy": 0.683
+    },
+    "without_threshold_top1": {
+      "accuracy": 0.367,
+      "macro_precision": 0.462,
+      "macro_recall": 0.367,
+      "macro_f1": 0.344,
+      "top3_accuracy": 0.683
+    }
+  },
+  {
+    "name": "multilingual-e5-base (без префиксов)",
+    "model_id": "intfloat/multilingual-e5-base",
+    "threshold": 0.75,
+    "with_threshold": {
+      "accuracy": 0.5,
+      "macro_precision": 0.63,
+      "macro_recall": 0.5,
+      "macro_f1": 0.451,
+      "top3_accuracy": 0.767
+    },
+    "without_threshold_top1": {
+      "accuracy": 0.5,
+      "macro_precision": 0.63,
+      "macro_recall": 0.5,
+      "macro_f1": 0.451,
+      "top3_accuracy": 0.767
+    }
+  },
+  {
+    "name": "multilingual-e5-base (query/passage)",
+    "model_id": "intfloat/multilingual-e5-base",
+    "threshold": 0.75,
+    "with_threshold": {
+      "accuracy": 0.7,
+      "macro_precision": 0.738,
+      "macro_recall": 0.7,
+      "macro_f1": 0.704,
+      "top3_accuracy": 0.95
+    },
+    "without_threshold_top1": {
+      "accuracy": 0.7,
+      "macro_precision": 0.738,
+      "macro_recall": 0.7,
+      "macro_f1": 0.704,
+      "top3_accuracy": 0.95
+    }
+  }
+]

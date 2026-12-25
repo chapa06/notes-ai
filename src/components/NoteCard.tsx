@@ -77,8 +77,20 @@ export function NoteCard({
               <span
                 className="inline-flex items-center px-2.5 py-1 rounded-lg bg-primary/10 text-primary text-xs font-semibold cursor-pointer hover:bg-primary/20 transition-all"
                 onClick={() => onChangeCategoryStart(note.id)}
+                title={
+                  note.topCategories && note.topCategories.length > 0
+                    ? note.topCategories
+                        .map((c) => `${c.name}: ${(c.score * 100).toFixed(0)}%`)
+                        .join(" • ")
+                    : undefined
+                }
               >
                 {note.category?.name || "Без категории"}
+                {typeof note.categoryScore === "number" && (
+                  <span className="ml-1.5 opacity-70 font-normal">
+                    {(note.categoryScore * 100).toFixed(0)}%
+                  </span>
+                )}
               </span>
             )}
             <span className="flex items-center text-xs text-text-muted">

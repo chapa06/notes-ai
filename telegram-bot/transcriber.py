@@ -28,10 +28,23 @@ class WhisperModel:
         import torch
         import whisper
 
-        if torch.cuda.is_available():
+        requested = (config.WHISPER_DEVICE or "cpu").lower()
+        if requested == "cpu":
+            cls._device = "cpu"
+            logger.info("💻 Whisper принудительно запущен на CPU (WHISPER_DEVICE=cpu)")
+        elif requested in ("cuda", "gpu"):
+            if torch.cuda.is_available():
+                cls._device = "cuda"
+                logger.info(f"🔥 Whisper на CUDA ({torch.cuda.get_device_name(0)})")
+            else:
+                cls._device = "cpu"
+                logger.warning("CUDA недоступна для Whisper — использую CPU")
+        elif requested == "mps" and torch.backends.mps.is_available():
+            cls._device = "mps"
+            logger.info("🍎 Whisper на MPS")
+        elif torch.cuda.is_available():
             cls._device = "cuda"
-            gpu_name = torch.cuda.get_device_name(0)
-            logger.info(f"🔥 CUDA ({gpu_name}) — используем GPU")
+            logger.info(f"🔥 CUDA ({torch.cuda.get_device_name(0)}) — используем GPU")
         elif torch.backends.mps.is_available():
             cls._device = "mps"
             logger.info("🍎 MPS — используем Apple Metal GPU")
@@ -52,7 +65,7 @@ class WhisperModel:
             file_path,
             language="ru",
             task="transcribe",
-            fp16=False,
+            fp16=(cls._device == "cuda"),
             condition_on_previous_text=False,
             verbose=False,
         )
@@ -130,7 +143,7 @@ class AudioProcessor:
             )
 
             if speech == 0:
-                raise RuntimeError("В аудио не обнаружено речи")
+                raise ValueError("В аудио не обнаружено речи")
 
             cleaned = AudioSegment(
                 data=bytes(voiced), sample_width=2, frame_rate=16000, channels=1
@@ -140,6 +153,8 @@ class AudioProcessor:
             logger.info(f"VAD-обработка: {len(cleaned) / 1000:.1f}с -> {cleaned_path}")
             return cleaned_path
 
+        except ValueError:
+            raise
         except ImportError:
             logger.warning("webrtcvad не установлен, VAD пропущен")
             return wav_path
@@ -150,13 +165,14 @@ class AudioProcessor:
     def transcribe(self, file_path: str) -> str:
         """Full pipeline: convert → VAD → Whisper transcription."""
         wav_path = self.convert_to_wav(file_path)
+        processed_path: Optional[str] = None
         try:
             processed_path = self.vad_filter(wav_path)
             transcription = WhisperModel.transcribe(processed_path)
             return transcription
         finally:
-            for p in [wav_path]:
-                if p != file_path and os.path.exists(p):
+            for p in {wav_path, processed_path}:
+                if p and p != file_path and os.path.exists(p):
                     try:
                         os.remove(p)
                     except Exception:
@@ -165,6 +181,9 @@ class AudioProcessor:
     @staticmethod
     def get_file_extension(url: str) -> str:
         """Extract file extension from URL."""
-        if "." in url:
-            return url.split(".")[-1]
+        clean = url.split("?", 1)[0].split("#", 1)[0]
+        if "." in clean:
+            ext = clean.rsplit(".", 1)[-1].strip().lower()
+            if ext and ext.isalnum() and len(ext) <= 5:
+                return ext
         return "mp3"

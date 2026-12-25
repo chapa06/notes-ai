@@ -7,15 +7,14 @@ export function cn(...inputs: ClassValue[]) {
 
 export function formatDate(date: string | Date) {
   const d = new Date(date);
-  // Принудительно добавляем смещение для Moscow UTC+3
-  d.setHours(d.getUTCHours() + 3);
-  
+
   return new Intl.DateTimeFormat("ru-RU", {
+    timeZone: "Europe/Moscow",
     month: "short",
     day: "numeric",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false
+    hour12: false,
   }).format(d);
 }

@@ -20,7 +20,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const savedUser = localStorage.getItem("notes_hub_user");
     if (savedUser && token) {
-      setUser(JSON.parse(savedUser));
+      try {
+        setUser(JSON.parse(savedUser));
+      } catch {
+        localStorage.removeItem("notes_hub_token");
+        localStorage.removeItem("notes_hub_user");
+        setToken(null);
+        setUser(null);
+      }
     }
     setIsLoading(false);
   }, [token]);

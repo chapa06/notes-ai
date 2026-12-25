@@ -5,6 +5,7 @@ import { useAuth } from "./contexts/AuthContext";
 import { useCategories } from "./hooks/useCategories";
 import { useNotes } from "./hooks/useNotes";
 import { useToast } from "./hooks/useToast";
+import { useVoiceRecorder } from "./hooks/useVoiceRecorder";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { LoginScreen } from "./components/LoginScreen";
 import { MobileHeader } from "./components/MobileHeader";
@@ -31,13 +32,21 @@ export default function App() {
   const [editingTopicId, setEditingTopicId] = useState<string | null>(null);
   const [changingCategoryId, setChangingCategoryId] = useState<string | null>(null);
 
-  // Fetch data on auth state change
+  // Fetch categories once per auth session
   useEffect(() => {
     if (token) {
       fetchCategories();
-      fetchNotes({ categoryId: selectedCategoryId, searchQuery, showArchived });
     }
-  }, [token, selectedCategoryId, searchQuery, showArchived, fetchCategories, fetchNotes]);
+  }, [token, fetchCategories]);
+
+  // Fetch notes with debounce for searchQuery
+  useEffect(() => {
+    if (!token) return;
+    const timer = window.setTimeout(() => {
+      fetchNotes({ categoryId: selectedCategoryId, searchQuery, showArchived });
+    }, searchQuery ? 250 : 0);
+    return () => window.clearTimeout(timer);
+  }, [token, selectedCategoryId, searchQuery, showArchived, fetchNotes]);
 
   const handleTelegramAuth = useCallback(async (telegramUser: TelegramUser) => {
     try {
@@ -120,15 +129,23 @@ export default function App() {
     if (!confirm(`Удалить категорию "${catName}"? Заметки в этой категории останутся без категории.`)) return;
     try {
       await deleteCategory(catId);
+      const nextCatId = selectedCategoryId === catId ? null : selectedCategoryId;
       if (selectedCategoryId === catId) setSelectedCategoryId(null);
+      await fetchNotes({ categoryId: nextCatId, searchQuery, showArchived });
       addToast(`✅ Категория "${catName}" удалена`);
     } catch {
       addToast("❌ Ошибка удаления категории", "error");
     }
-  }, [deleteCategory, selectedCategoryId, addToast]);
+  }, [deleteCategory, fetchNotes, selectedCategoryId, searchQuery, showArchived, addToast]);
 
   const handleSelectAll = useCallback(() => {
     setSelectedCategoryId(null);
+    setShowArchived(false);
+    setIsSidebarOpen(false);
+  }, []);
+
+  const handleSelectUncategorized = useCallback(() => {
+    setSelectedCategoryId("none");
     setShowArchived(false);
     setIsSidebarOpen(false);
   }, []);
@@ -144,6 +161,22 @@ export default function App() {
     setShowArchived(false);
     setIsSidebarOpen(false);
   }, []);
+
+  const handleVoiceSuccess = useCallback(async () => {
+    await fetchNotes({ categoryId: selectedCategoryId, searchQuery, showArchived });
+    await fetchCategories();
+    addToast("✅ Голосовая заметка сохранена");
+  }, [fetchNotes, fetchCategories, selectedCategoryId, searchQuery, showArchived, addToast]);
+
+  const handleVoiceError = useCallback((message: string) => {
+    addToast(`❌ ${message}`, "error");
+  }, [addToast]);
+
+  const voiceRecorder = useVoiceRecorder({
+    categoryId: showArchived || selectedCategoryId === "none" ? null : selectedCategoryId,
+    onSuccess: handleVoiceSuccess,
+    onError: handleVoiceError,
+  });
 
   if (isLoading) return <LoadingScreen />;
   if (!user) return <LoginScreen onAuth={handleTelegramAuth} />;
@@ -162,6 +195,7 @@ export default function App() {
         showArchived={showArchived}
         isSidebarOpen={isSidebarOpen}
         onSelectAll={handleSelectAll}
+        onSelectUncategorized={handleSelectUncategorized}
         onSelectArchived={handleSelectArchived}
         onSelectCategory={handleSelectCategory}
         onCreateCategory={() => setIsCreateCategoryOpen(true)}
@@ -178,6 +212,11 @@ export default function App() {
           showArchived={showArchived}
           categories={categories}
           onSearchChange={setSearchQuery}
+          recorderState={voiceRecorder.state}
+          recorderElapsed={voiceRecorder.elapsedSeconds}
+          onStartRecording={voiceRecorder.startRecording}
+          onStopAndSendRecording={voiceRecorder.stopAndSend}
+          onCancelRecording={voiceRecorder.cancelRecording}
         />
 
         <div className="flex-1 overflow-y-auto p-4 md:p-6">

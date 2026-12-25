@@ -29,9 +29,9 @@ class NoteSender:
         message_id: int,
         note_analysis: Optional[dict] = None,
         original_filename: Optional[str] = None,
-    ) -> None:
-        """Send a transcribed note to the web API."""
-        endpoint = f"{self.api_url}/external/notes"
+    ) -> bool:
+        """Send a transcribed note to the web API. Returns True if delivered."""
+        endpoint = f"{self.api_url.rstrip('/')}/external/notes"
         category_name = "Без категории"
         if note_analysis and note_analysis.get("category"):
             category_name = note_analysis["category"]
@@ -46,23 +46,44 @@ class NoteSender:
         if note_analysis:
             payload["topic"] = note_analysis.get("topic")
             payload["summary"] = note_analysis.get("summary")
+            if note_analysis.get("category_score") is not None:
+                payload["categoryScore"] = note_analysis["category_score"]
+            if note_analysis.get("top_categories"):
+                payload["topCategories"] = note_analysis["top_categories"]
 
-        headers = {"Content-Type": "application/json"}
+        headers = {
+            "Content-Type": "application/json",
+            "ngrok-skip-browser-warning": "1",
+        }
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
 
-        try:
-            response = requests.post(endpoint, json=payload, headers=headers, timeout=10)
-            if response.status_code in (200, 201):
-                logger.info(
-                    f"Отправлено на сайт для {username} (категория: {category_name})"
+        last_error: Optional[Exception] = None
+        for attempt in range(1, 3):
+            try:
+                response = requests.post(endpoint, json=payload, headers=headers, timeout=30)
+                if response.status_code in (200, 201):
+                    logger.info(
+                        f"Отправлено на сайт для {username} (категория: {category_name})"
+                    )
+                    return True
+                logger.warning(
+                    f"Не удалось отправить ({endpoint}): HTTP {response.status_code} — {response.text[:300]}"
                 )
-            else:
-                logger.warning(f"Не удалось отправить: {response.status_code}")
                 self._save_locally(user_id, transcription, original_filename, username)
-        except Exception as e:
-            logger.error(f"Ошибка отправки: {e}")
-            self._save_locally(user_id, transcription, original_filename, username)
+                return False
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+                last_error = e
+                logger.warning(f"Попытка {attempt}/2 не удалась ({endpoint}): {e}")
+                if attempt < 2:
+                    time.sleep(1.5)
+            except Exception as e:
+                last_error = e
+                break
+
+        logger.error(f"Ошибка отправки: {last_error}")
+        self._save_locally(user_id, transcription, original_filename, username)
+        return False
 
     @staticmethod
     def _save_locally(

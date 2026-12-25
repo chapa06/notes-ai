@@ -1,0 +1,31 @@
+# MongoDB для проекта Notes AI
+# Запуск:   docker compose up -d
+# Остановка: docker compose down            (данные сохраняются в томе mongo-data)
+# Сброс БД:  docker compose down -v         (том удаляется)
+
+services:
+  mongo:
+    image: mongo:7
+    container_name: notes-ai-mongo
+    restart: unless-stopped
+    environment:
+      # Root-пользователь в БД admin — под него написана строка подключения
+      # MONGODB_URI в .env: mongodb://admin:your_strong_password@localhost:27017/notes_hub?authSource=admin
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: your_strong_password
+      MONGO_INITDB_DATABASE: notes_hub
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo-data:/data/db
+      - ./docker/mongo-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # mongosh входит в образ mongo начиная с версии 6.0
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+volumes:
+  mongo-data:

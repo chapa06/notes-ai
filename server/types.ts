@@ -27,6 +27,8 @@ export interface CreateNoteBody {
   source?: string;
   topic?: string;
   summary?: string;
+  categoryScore?: number | null;
+  topCategories?: { name: string; score: number }[];
 }
 
 export interface UpdateNoteBody {
