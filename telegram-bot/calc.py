@@ -7,7 +7,7 @@
   3) intfloat/multilingual-e5-base (с префиксами query: / passage: Категория заметок:)
 
 Запуск (из окружения проекта, где установлены torch и transformers):
-  python eval_categorization.py
+  python calc.py
 """
 import json
 from collections import defaultdict

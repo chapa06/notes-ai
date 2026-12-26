@@ -24,8 +24,8 @@
 - **`server/lib/voiceProcessor.ts`** — вызов `transcribe_cli.py` и анализ через NLP-сервис / Ollama.
 - **`server/routes/voice.ts`** — `POST /api/notes/voice` (запись из веб-интерфейса).
 - **`telegram-bot/nlp_service.py`** — FastAPI-сервис (`/health`, `/analyze`).
-- **`telegram-bot/generate_train_data.py`**, **`finetune_e5.py`**, **`eval_notes.json`** — датасет и дообучение E5.
-- **`scripts/`** — `generate-secrets.ts`, `encrypt-existing-notes.ts`, `seed.ts`, `test-ingestion.ts`.
+- **`telegram-bot/generate_train_data.py`**, **`finetune_e5.py`**, **`calc.py`**, **`eval_notes.json`** — датасет, дообучение и оценка метрик E5.
+- **`scripts/`** — `generate-secrets.ts`, `encrypt-existing-notes.ts`, `test-ingestion.ts`.
 
 Веса дообученных моделей (`telegram-bot/models/`), `.venv/`, `.env` и временные аудиофайлы исключены через `.gitignore`.
 
